@@ -28,17 +28,21 @@
 
   <div class="slots">
     <section class="slot" id="reference">
-      <h2>1. Reference</h2>
-      <label class="button">Load a video<input class="file" type="file" accept="video/*"></label>
-      <button class="record">Record</button>
-      <button class="stop" hidden>Stop</button>
-      <button class="cancel secondary" hidden>Cancel</button>
-      <button class="keep secondary" hidden>Save recording</button>
-      <div class="examples" role="group"><span>Or try an example (squat):</span></div>
-      <p class="status" role="status"></p>
-      <progress class="progress" max="1" value="0" hidden></progress>
-      <video class="live" muted playsinline hidden></video>
-      <canvas class="view" role="img" aria-label="Detected skeleton on the reference video" hidden></canvas>
+      <div class="controls">
+        <h2>1. Reference</h2>
+        <label class="button">Load a video<input class="file" type="file" accept="video/*"></label>
+        <button class="record">Record</button>
+        <button class="stop" hidden>Stop</button>
+        <button class="cancel secondary" hidden>Cancel</button>
+        <button class="keep secondary" hidden>Save recording</button>
+        <div class="examples" role="group"><span>Or try an example (squat):</span></div>
+        <p class="status" role="status"></p>
+      </div>
+      <div class="media">
+        <progress class="progress" max="1" value="0" hidden></progress>
+        <video class="live" muted playsinline hidden></video>
+        <canvas class="view" role="img" aria-label="Detected skeleton on the reference video" hidden></canvas>
+      </div>
       <div class="output" hidden>
         <canvas class="plot" role="img" aria-label="Joint angles over time, reference video"></canvas>
         <p class="selection"></p>
@@ -47,17 +51,21 @@
       </div>
     </section>
     <section class="slot" id="comparison">
-      <h2>2. Comparison</h2>
-      <label class="button">Load a video<input class="file" type="file" accept="video/*"></label>
-      <button class="record">Record</button>
-      <button class="stop" hidden>Stop</button>
-      <button class="cancel secondary" hidden>Cancel</button>
-      <button class="keep secondary" hidden>Save recording</button>
-      <div class="examples" role="group"><span>Or try an example (squat):</span></div>
-      <p class="status" role="status"></p>
-      <progress class="progress" max="1" value="0" hidden></progress>
-      <video class="live" muted playsinline hidden></video>
-      <canvas class="view" role="img" aria-label="Detected skeleton on the comparison video" hidden></canvas>
+      <div class="controls">
+        <h2>2. Comparison</h2>
+        <label class="button">Load a video<input class="file" type="file" accept="video/*"></label>
+        <button class="record">Record</button>
+        <button class="stop" hidden>Stop</button>
+        <button class="cancel secondary" hidden>Cancel</button>
+        <button class="keep secondary" hidden>Save recording</button>
+        <div class="examples" role="group"><span>Or try an example (squat):</span></div>
+        <p class="status" role="status"></p>
+      </div>
+      <div class="media">
+        <progress class="progress" max="1" value="0" hidden></progress>
+        <video class="live" muted playsinline hidden></video>
+        <canvas class="view" role="img" aria-label="Detected skeleton on the comparison video" hidden></canvas>
+      </div>
       <div class="output" hidden>
         <canvas class="plot" role="img" aria-label="Joint angles over time, comparison video"></canvas>
         <p class="selection"></p>
