@@ -8,7 +8,7 @@ CoordiMotion compares joint coordination between two videos of a movement. It ru
 
 ## How to use it
 
-1. **Add two videos**, a reference and a comparison. Load a file or record with the camera. The whole body should be visible.
+1. **Add two videos**, a reference and a comparison. Load a file, record with the camera, or click one of the example videos to try the app. The whole body should be visible.
 2. **Check the skeleton** drawn on each video, and adjust the start and end of the movement.
 3. **Choose the joints** and the number of degrees of freedom of the task, then press **Compare**.
 4. **Read the results**, and download them as a ZIP file if you want to keep them. Nothing is saved when you close the page.
@@ -54,9 +54,10 @@ Then open http://localhost:8000. An internet connection is needed to download th
 ```
 web/               the app, published as it is on GitHub Pages
   js/              interface, pose detection, recording, plots, export
+  examples/        example videos (faces blurred) and their thumbnails
   py/              joint angles and coordination metrics (NumPy, run in the browser with Pyodide)
 tests/             checks of the calculations
-data/              example videos (faces blurred) and landmarks from the original videos
+data/              landmarks from the original example videos, used by the tests
 ```
 
 Results from the blurred videos differ from those of the originals, because pose detection partly relies on the face. Use them to try the app, not as reference data.

@@ -15,6 +15,7 @@ const ERRORS = {
   NotFoundError: 'No camera was found. Load a video file instead.',
 };
 const CONTRIBUTION_THRESHOLD = 0.13; // JcvPCA, from the desktop app
+const EXAMPLES = ['video1', 'video2', 'video3']; // in web/examples, each with a .mp4 and a .jpg
 const PREVIEW_HEIGHT = 480;
 const MIN_SECONDS = 0.5; // shortest selection
 const delegate = new URLSearchParams(location.search).get('delegate') === 'GPU' ? 'GPU' : 'CPU';
@@ -24,7 +25,7 @@ const delegate = new URLSearchParams(location.search).get('delegate') === 'GPU' 
 const slots = ['reference', 'comparison'].map(id => {
   const root = $(id), find = name => root.querySelector(`.${name}`);
   return { id, data: null, camera: null, file: find('file'), record: find('record'), stop: find('stop'),
-    cancel: find('cancel'), keep: find('keep'), status: find('status'), progress: find('progress'),
+    cancel: find('cancel'), keep: find('keep'), examples: find('examples'), status: find('status'), progress: find('progress'),
     live: find('live'), view: find('view'), output: find('output'), plot: find('plot'),
     from: find('from'), to: find('to'), selection: find('selection') };
 });
@@ -67,7 +68,9 @@ function drawFrame(view, image, landmarks) {
 
 function setBusy(value) {
   busy = value;
-  for (const s of slots) s.file.disabled = s.record.disabled = value; // one video at a time
+  for (const s of slots) { // one video at a time
+    for (const control of [s.file, s.record, ...s.examples.querySelectorAll('button')]) control.disabled = value;
+  }
   updateSettings();
 }
 
@@ -110,6 +113,39 @@ async function processVideo(slot, file) {
     slot.progress.hidden = true;
     setBusy(false);
   }
+}
+
+// ---- Example videos ----
+
+function showExamples(slot) {
+  slot.examples.setAttribute('aria-label', `Example videos for the ${slot.id}`);
+  EXAMPLES.forEach((name, i) => {
+    const button = document.createElement('button'), image = document.createElement('img');
+    button.className = 'example';
+    Object.assign(image, { src: `examples/${name}.jpg`, alt: `Example ${i + 1}`, width: 54, height: 96 });
+    button.append(image);
+    button.addEventListener('click', () => loadExample(slot, name));
+    slot.examples.append(button);
+  });
+}
+
+async function loadExample(slot, name) {
+  let file = null;
+  setBusy(true);
+  say(slot.status, 'Downloading the example…');
+  try {
+    const response = await fetch(`examples/${name}.mp4`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    file = new File([await response.blob()], `${name}.mp4`, { type: 'video/mp4' });
+  } catch (error) {
+    console.error(error);
+    say(slot.status, explain(error), true);
+  } finally {
+    setBusy(false);
+  }
+  if (!file) return;
+  slot.keep.hidden = true;
+  await processVideo(slot, file);
 }
 
 // ---- Start and end of the movement ----
@@ -347,6 +383,7 @@ async function saveResults() {
 // ---- Events ----
 
 for (const slot of slots) {
+  showExamples(slot);
   slot.file.addEventListener('change', () => {
     const file = slot.file.files[0];
     slot.file.value = '';
