@@ -1,0 +1,102 @@
+"""JcvPCA and JsvCRP between two recordings.
+
+NumPy version of the desktop app's calculations (coord_metrics2.py, pca.py, crp.py),
+checked against them in tests/test_metrics.py. JsvCRP differs on purpose:
+- it is the area under the shortest angular difference (0 to 180 degrees) between the two
+  relative phases, so full turns do not count and no unwrapping is needed;
+- parts where the relative phases cross do not cancel out;
+- the velocity filter uses the video's real frame rate instead of assuming 120 frames/s.
+"""
+import json
+from itertools import combinations
+
+import numpy as np
+
+from angles import low_pass
+
+STEP = 0.01  # resampling step, in frames
+VELOCITY_CUTOFF_HZ = 10
+
+
+def prepare(degrees, fs):
+    """Resampled angles (rad) and filtered velocities (rad/frame) from (frames, joints) in degrees."""
+    x = np.radians(np.asarray(degrees, dtype=float))
+    frames = np.arange(len(x))
+    grid = np.arange(0, len(x) - 1 + STEP, STEP)
+    position = np.column_stack([np.interp(grid, frames, column) for column in x.T])
+    velocity = np.diff(position, axis=0) / np.diff(grid)[:, None]
+    return position[1:], low_pass(velocity, fs=fs / STEP, cutoff=VELOCITY_CUTOFF_HZ)
+
+
+def principal_components(x, n):
+    """The first n components (rows) and their explained variance ratios."""
+    variances, vectors = np.linalg.eigh(np.cov(x, rowvar=False).reshape(x.shape[1], -1))
+    order = np.argsort(variances)[::-1][:n]
+    return vectors[:, order].T, variances[order] / variances.sum()
+
+
+def jcvpca(reference, comparison, n):
+    """Change in each joint's contribution to each principal component, shape (n, joints)."""
+    components, _ = principal_components(reference, n)
+    reprojected, _ = principal_components(comparison @ components.T, n)
+    return np.abs(reprojected @ components) - np.abs(components)
+
+
+def phase_angles(position, velocity):
+    """Phase angle of each joint (-180 to 180 degrees), at 0.1 % steps of the movement."""
+    percent = np.arange(0, 100.1, 0.1)
+    samples = np.arange(len(position) + 1) * STEP
+    time = samples[1:] / samples[-1] * 100  # the first sample has no velocity
+    data = np.hstack([position, velocity])
+    after = np.minimum(np.searchsorted(time, percent[1:]), len(time) - 1)
+    exact = time[after] == percent[1:]
+    signals = np.where(exact[:, None], data[after], (data[after - 1] + data[after]) / 2)
+    joints = position.shape[1]
+    moving = signals[:, :joints].std(axis=0, ddof=1) >= 0.0005
+    low, high = signals.min(axis=0), signals.max(axis=0)
+    signals = 2 * (signals - low) / np.where(high > low, high - low, 1) - 1
+    signals = signals[2:]
+    phase = np.degrees(np.arctan2(signals[:, joints:], signals[:, :joints]))
+    return percent[3:], np.where(moving, phase, 0)
+
+
+def wrap(degrees):
+    """The same angles between -180 and 180 degrees."""
+    return (degrees + 180) % 360 - 180
+
+
+def relative_phases(position, velocity):
+    percent, phase = phase_angles(position, velocity)
+    pairs = combinations(range(phase.shape[1]), 2)
+    return percent, {(i, j): wrap(phase[:, i] - phase[:, j]) for i, j in pairs}
+
+
+def jsvcrp(percent, reference, comparison):
+    """Area under the shortest angle between two relative phases (degrees x % of movement)."""
+    return float(np.trapezoid(np.abs(wrap(comparison - reference)), percent))
+
+
+def compare(reference, comparison, joints, n):
+    """Compares two recordings: {'fs': frames/s, 'angles': {joint: degrees}}."""
+    a, b = (prepare(np.column_stack([data['angles'][j] for j in joints]), data['fs'])
+            for data in (reference, comparison))
+    percent, crp_a = relative_phases(*a)
+    _, crp_b = relative_phases(*b)
+    pairs = []
+    for i, j in crp_a:
+        # For plotting: a continuous reference, and the comparison at its shortest distance from it,
+        # so the area between the two curves is the JsvCRP value.
+        line = np.unwrap(crp_a[i, j], period=360)
+        pairs.append({'joints': [joints[i], joints[j]],
+                      'area': jsvcrp(percent, crp_a[i, j], crp_b[i, j]),
+                      'reference': line.round(2).tolist(),
+                      'comparison': (line + wrap(crp_b[i, j] - crp_a[i, j])).round(2).tolist()})
+    return {
+        'jcvpca': jcvpca(a[0], b[0], n).tolist(),
+        'percent': percent.round(1).tolist(),
+        'jsvcrp': pairs,
+    }
+
+
+def compare_json(payload):
+    return json.dumps(compare(**json.loads(payload)))
