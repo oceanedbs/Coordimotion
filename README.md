@@ -1,40 +1,86 @@
-# CoordiMotionApp
+# CoordiMotion
 
-CoordiMotionApp is a Python application designed to evaluate interjoint coordination using advanced computational metrics. It leverages the [Coordination Metrics Toolbox](https://github.com/oceanedbs/CoordinationMetricsToolbox) and implements methods described in the [PLOS ONE paper](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0325792).
+CoordiMotion compares joint coordination between two videos of a movement. It runs entirely in the web browser: **the videos never leave your device.**
 
-## Features
+**Open the app: https://oceanedbs.github.io/Coordimotion/**
 
-- Analyze and quantify interjoint coordination from videos
-- Utilizes state-of-the-art algorithms from the Coordination Metrics Toolbox
-- User-friendly interface for loading and processing data
+![CoordiMotion comparing two example videos](docs/screenshot.png)
 
-## Dependencies
+## How to use it
 
-- [Python](https://www.python.org/)
-- [mediapipe](https://google.github.io/mediapipe/)
-- [OpenCV](https://opencv.org/)
-- [scikit-learn](https://scikit-learn.org/)
-- [scipy](https://scipy.org/)
+1. **Add two videos**, a reference and a comparison. Load a file or record with the camera. The whole body should be visible.
+2. **Check the skeleton** drawn on each video, and adjust the start and end of the movement.
+3. **Choose the joints** and the number of degrees of freedom of the task, then press **Compare**.
+4. **Read the results**, and download them as a ZIP file if you want to keep them. Nothing is saved when you close the page.
 
-## Installation & Build
+The first use downloads about 40 MB (pose model and Python), so it takes longer.
 
-To build the application, use:
+## What it measures
+
+| Metric | Question it answers |
+|---|---|
+| **JcvPCA** | Does each joint contribute more or less to the movement? |
+| **JsvCRP** | Are the joints synchronized differently? |
+| Angle-angle plots, continuous relative phase, PCA, correlation | How does each movement look on its own? (under *More metrics*) |
+
+The ZIP file contains the results, joint angles, body landmarks, relative phases, figures, and the settings used.
+
+### Method
+
+1. [MediaPipe Pose](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) detects 33 body landmarks in each frame.
+2. Joint angles are computed from the 3D world landmarks and smoothed with a 3 Hz low-pass filter.
+3. JcvPCA applies PCA to the reference, projects the comparison onto it, and measures how much the weight of each joint changes.
+4. JsvCRP is the area under the shortest angle between the relative phases of the two movements. It goes from 0 (same synchronization) to 18000 (always opposite).
+
+### Limits
+
+- This is a research prototype, not a medical device. Joint angles are estimated from a single camera and have not been validated against motion capture.
+- Tested in Chrome on a computer. Other browsers and phones still need testing.
+
+## Run it on your computer
+
+There is nothing to install or build, only a local web server:
 
 ```bash
-xvfb-run -a pyinstaller Coordimotion.spec
+git clone https://github.com/oceanedbs/Coordimotion.git
+cd Coordimotion
+python3 -m http.server 8000 --directory web
 ```
 
-## Usage
+Then open http://localhost:8000. An internet connection is needed to download the libraries.
 
-After building, run the app with:
+## Project structure
+
+```
+web/               the app, published as it is on GitHub Pages
+  js/              interface, pose detection, recording, plots, export
+  py/              joint angles and coordination metrics (NumPy, run in the browser with Pyodide)
+tests/             checks of the calculations
+data/              example videos (faces blurred) and landmarks from the original videos
+```
+
+Results from the blurred videos differ from those of the originals, because pose detection partly relies on the face. Use them to try the app, not as reference data.
+
+To run the tests:
 
 ```bash
-./dist/Coordimotion
+pip install numpy scipy pandas
+python tests/test_angles.py
+python tests/test_metrics.py
 ```
 
-You can download the executable [here](https://cloud.isir.upmc.fr/s/GNb84QkZ3acRTz2)
+Every change to `web/` on the `main` branch is published automatically by [this workflow](.github/workflows/pages.yml).
 
-## References
+## Citation
 
-- [Coordination Metrics Toolbox](https://github.com/oceanedbs/CoordinationMetricsToolbox)
-- [PLOS ONE Article](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0325792)
+If you use CoordiMotion in your research, please cite:
+
+> Dubois O., Roby-Brami A., Parry R., Jarrassé N. (2025). JcvPCA and JsvCRP: A set of metrics to evaluate changes in joint coordination strategies. *PLOS One*, 20(8), e0325792. https://doi.org/10.1371/journal.pone.0325792
+
+The metrics are also available for Python in the [Coordination Metrics Toolbox](https://github.com/oceanedbs/CoordinationMetricsToolbox).
+
+## Built with
+
+[MediaPipe](https://github.com/google-ai-edge/mediapipe), [Pyodide](https://pyodide.org), [NumPy](https://numpy.org), [Mediabunny](https://mediabunny.dev), [hevc.js](https://hevcjs.dev) and [fflate](https://github.com/101arrowz/fflate).
+
+The former desktop app is no longer maintained. Its code is in the history of this repository, and its last version can be [downloaded here](https://cloud.isir.upmc.fr/s/WTwscS8LSRQmaKK).

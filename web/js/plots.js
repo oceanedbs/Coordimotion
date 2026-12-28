@@ -5,7 +5,8 @@ const GRID = '#dde3e6', TEXT = '#4a565c';
 
 // Prepares a canvas for its size on screen and returns drawing helpers.
 function start(canvas, { x: [x0, x1], y: [y0, y1], top = 12 }) {
-  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio || 1;
+  // Canvases in a closed section have no size on screen but are still drawn, for the download.
+  const w = canvas.clientWidth || 480, h = canvas.clientHeight || 280, dpr = devicePixelRatio || 1;
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   const ctx = canvas.getContext('2d');
@@ -117,12 +118,55 @@ export function drawContributions(canvas, joints, rows) {
   });
 }
 
+const extent = values => values.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
+
+function videoLegend({ ctx, left }) {
+  ctx.textAlign = 'left';
+  ctx.fillStyle = REFERENCE;
+  ctx.fillText('Reference', left, 12);
+  ctx.fillStyle = COMPARISON;
+  ctx.fillText('Comparison', left + 70, 12);
+}
+
+// One joint angle against another; dots mark the start of each movement.
+export function drawAngleAngle(canvas, [jointX, jointY], reference, comparison) {
+  const pad = ([low, high]) => [low - 5, high + 5];
+  const x = pad(extent([...reference[jointX], ...comparison[jointX]]));
+  const y = pad(extent([...reference[jointY], ...comparison[jointY]]));
+  const plot = start(canvas, { x, y, top: 26 });
+  yAxis(plot, ticksBetween(...y, 5), v => `${+v.toFixed(1)}°`);
+  xAxis(plot, ticksBetween(...x, 5), v => `${+v.toFixed(1)}°`, `${jointX} (vertical: ${jointY})`);
+  for (const [angles, colour] of [[reference, REFERENCE], [comparison, COMPARISON]]) {
+    line(plot, angles[jointX], angles[jointY], colour);
+    plot.ctx.fillStyle = colour;
+    plot.ctx.beginPath();
+    plot.ctx.arc(plot.X(angles[jointX][0]), plot.Y(angles[jointY][0]), 5, 0, 7);
+    plot.ctx.fill();
+  }
+  videoLegend(plot);
+}
+
+// Continuous relative phase of one joint pair in both videos, with the usual in-phase and out-of-phase zones.
+export function drawCrp(canvas, percent, reference, comparison) {
+  const plot = start(canvas, { x: [0, 100], y: [-180, 180], top: 26 });
+  const { ctx, Y, left, right } = plot;
+  for (const [low, high, colour] of [[-30, 30, '#e3eef6'], [150, 180, '#e2f3ed'], [-180, -150, '#e2f3ed']]) {
+    ctx.fillStyle = colour;
+    ctx.fillRect(left, Y(high), right - left, Y(low) - Y(high));
+  }
+  yAxis(plot, [-180, -90, 0, 90, 180], v => `${v}°`);
+  xAxis(plot, [0, 25, 50, 75, 100], v => `${v}%`, 'Movement');
+  line(plot, percent, reference, REFERENCE);
+  line(plot, percent, comparison, COMPARISON);
+  videoLegend(plot);
+}
+
 // JsvCRP: the two relative phase curves of one joint pair, with the area between them.
 export function drawPhases(canvas, percent, reference, comparison) {
   let low = 0, high = 0;
   for (const v of [...reference, ...comparison]) { low = Math.min(low, v); high = Math.max(high, v); }
   const plot = start(canvas, { x: [0, 100], y: [low - 10, high + 10], top: 26 });
-  const { ctx, X, Y, left } = plot;
+  const { ctx, X, Y } = plot;
   yAxis(plot, ticksBetween(low - 10, high + 10, 5), v => `${v}°`);
   xAxis(plot, [0, 25, 50, 75, 100], v => `${v}%`, 'Movement');
   ctx.fillStyle = 'rgba(120, 130, 136, .25)';
@@ -132,9 +176,5 @@ export function drawPhases(canvas, percent, reference, comparison) {
   ctx.fill('evenodd');
   line(plot, percent, reference, REFERENCE);
   line(plot, percent, comparison, COMPARISON);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = REFERENCE;
-  ctx.fillText('Reference', left, 12);
-  ctx.fillStyle = COMPARISON;
-  ctx.fillText('Comparison', left + 70, 12);
+  videoLegend(plot);
 }

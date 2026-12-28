@@ -27,9 +27,24 @@ const resultsCsv = ({ joints, jcvpca, jsvcrp }) => csv([
   ...jsvcrp.map(r => ['JsvCRP', '', pair(r), r.area]),
 ]);
 
-const phasesCsv = ({ percent, jsvcrp }) => csv([
+const phasesCsv = ({ percent, jsvcrp, details }) => csv([
   ['percent', ...jsvcrp.flatMap(r => [`${pair(r)} (reference)`, `${pair(r)} (comparison)`])],
-  ...percent.map((p, i) => [p, ...jsvcrp.flatMap(r => [r.reference[i], r.comparison[i]])]),
+  ...percent.map((p, i) => [p, ...jsvcrp.flatMap((_, k) =>
+    [details.reference.crp[k].curve[i], details.comparison.crp[k].curve[i]])]),
+]);
+
+// Metrics of each video on its own.
+const detailsCsv = ({ joints, jsvcrp, details }) => csv([
+  ['video', 'metric', 'component', 'joints', 'value'],
+  ...Object.entries(details).flatMap(([video, d]) => [
+    ...d.variance.map((v, i) => [video, 'PCA explained variance ratio', i + 1, '', v]),
+    ...d.components.flatMap((row, i) => row.map((v, k) => [video, 'PCA loading', i + 1, joints[k], v])),
+    ...jsvcrp.flatMap((r, k) => [
+      [video, 'CRP circular mean (deg)', '', pair(r), d.crp[k].mean],
+      [video, 'CRP circular standard deviation (deg)', '', pair(r), d.crp[k].sd],
+      [video, 'Pearson correlation', '', pair(r), d.correlation[joints.indexOf(r.joints[0])][joints.indexOf(r.joints[1])]],
+    ]),
+  ]),
 ]);
 
 const image = canvas => new Promise((resolve, reject) => canvas.toBlob(
@@ -63,6 +78,7 @@ export async function buildZip(videos, results, figures) {
     files[`${id}_landmarks.csv`] = strToU8(landmarksCsv(data));
   }
   files['results.csv'] = strToU8(resultsCsv(results));
+  files['more_metrics.csv'] = strToU8(detailsCsv(results));
   files['relative_phases.csv'] = strToU8(phasesCsv(results));
   files['settings.json'] = strToU8(JSON.stringify(settings, null, 2));
   for (const [name, canvas] of Object.entries(figures)) files[`figures/${name}`] = await image(canvas);

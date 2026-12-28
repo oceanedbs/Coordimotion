@@ -1,7 +1,7 @@
-"""JcvPCA and JsvCRP between two recordings.
+"""JcvPCA and JsvCRP between two recordings, and the coordination metrics of each recording.
 
-NumPy version of the desktop app's calculations (coord_metrics2.py, pca.py, crp.py),
-checked against them in tests/test_metrics.py. JsvCRP differs on purpose:
+NumPy version of the calculations of the former desktop app, checked against its results in
+tests/test_metrics.py. JsvCRP differs on purpose:
 - it is the area under the shortest angular difference (0 to 180 degrees) between the two
   relative phases, so full turns do not count and no unwrapping is needed;
 - parts where the relative phases cross do not cancel out;
@@ -76,6 +76,23 @@ def jsvcrp(percent, reference, comparison):
     return float(np.trapezoid(np.abs(wrap(comparison - reference)), percent))
 
 
+def describe(position, phases):
+    """Coordination metrics of a single recording."""
+    components, variance = principal_components(position, position.shape[1])
+    largest = np.abs(components).argmax(axis=1)
+    components *= np.sign(components[np.arange(len(components)), largest])[:, None]  # the sign is arbitrary
+    crp = []
+    for phase in phases.values():
+        # Phases are angles: -179 and 179 degrees average to 180, not 0.
+        mean = np.exp(1j * np.radians(phase)).mean()
+        crp.append({'curve': phase.round(2).tolist(), 'mean': float(np.degrees(np.angle(mean))),
+                    'sd': float(np.degrees(np.sqrt(-2 * np.log(min(1, max(abs(mean), 1e-12))))))})
+    with np.errstate(invalid='ignore', divide='ignore'):
+        correlation = np.nan_to_num(np.corrcoef(position, rowvar=False))  # 0 for a joint that does not move
+    return {'components': components.tolist(), 'variance': variance.tolist(),
+            'correlation': correlation.tolist(), 'crp': crp}
+
+
 def compare(reference, comparison, joints, n):
     """Compares two recordings: {'fs': frames/s, 'angles': {joint: degrees}}."""
     a, b = (prepare(np.column_stack([data['angles'][j] for j in joints]), data['fs'])
@@ -95,6 +112,7 @@ def compare(reference, comparison, joints, n):
         'jcvpca': jcvpca(a[0], b[0], n).tolist(),
         'percent': percent.round(1).tolist(),
         'jsvcrp': pairs,
+        'details': {'reference': describe(a[0], crp_a), 'comparison': describe(b[0], crp_b)},
     }
 
 

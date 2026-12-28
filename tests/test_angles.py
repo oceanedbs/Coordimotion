@@ -1,11 +1,11 @@
-"""Checks angles.py against SciPy and known angles. Run: python web/tests/test_angles.py"""
+"""Checks angles.py against SciPy and known angles. Run: python tests/test_angles.py (needs numpy and scipy)"""
 import sys
 from pathlib import Path
 
 import numpy as np
 from scipy.signal import butter, filtfilt
 
-sys.path.insert(0, str(Path(__file__).parents[1] / 'py'))
+sys.path.insert(0, str(Path(__file__).parents[1] / 'web' / 'py'))
 import angles
 
 rng = np.random.default_rng(0)

@@ -1,32 +1,20 @@
-"""Checks metrics.py against the desktop app's code on the same angles, then the JsvCRP corrections.
+"""Checks metrics.py against the results of the former desktop app, then the JsvCRP corrections.
 
-Run from anywhere: python web/tests/test_metrics.py
-Needs the desktop app's dependencies (pandas, scipy, scikit-learn, seaborn, shapely).
+desktop_results.json was produced by the desktop app's own code from the landmarks in data/*.csv.
+Run from anywhere: python tests/test_metrics.py (needs numpy and pandas).
 """
-import contextlib
-import io
-import os
+import json
 import sys
-import tempfile
-import types
-import warnings
 from itertools import combinations
 from pathlib import Path
 
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-warnings.filterwarnings('ignore')
-ROOT = Path(__file__).parents[2]
-sys.path[:0] = [str(ROOT / 'web' / 'py'), str(ROOT)]
-# scipy_func.py is missing from the repository; JcvPCA and JsvCRP do not use it.
-sys.modules.setdefault('scipy_func', types.SimpleNamespace(argrelextrema=None, distance_correlation=None))
+ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(ROOT / 'web' / 'py'))
 
 import angles
-import coord_metrics2
 import metrics
 
 JOINTS = ['Right Shoulder', 'Right Elbow', 'Right Wrist', 'Right Hip']
@@ -42,14 +30,6 @@ def recording(number):
     return dict(zip(JOINTS, angles.low_pass(raw, 24).T))
 
 
-def desktop(data, joints, folder, name):
-    path = os.path.join(folder, name + '.csv')
-    frame = pd.DataFrame({j: data[j] for j in joints})
-    frame['time'] = np.arange(len(frame)) / 24
-    frame.to_csv(path, index=False)
-    return coord_metrics2.CoordinationMetric2(len(joints), [path], list_angles=list(joints), name=name, deg=True)
-
-
 def desktop_areas(a, b, joints):
     """JsvCRP with the desktop app's unwrapping, net area and frame rate, from the same phase angles."""
     curves = []
@@ -63,22 +43,18 @@ def desktop_areas(a, b, joints):
 
 
 videos = {n: recording(n) for n in (1, 2, 3)}
-with tempfile.TemporaryDirectory() as folder:
-    for a, b in ((1, 2), (1, 3), (2, 3)):
-        for joints, n in ((JOINTS[:2], 2), (JOINTS[:3], 2), (JOINTS, 3)):
-            with contextlib.redirect_stdout(io.StringIO()):
-                first, second = (desktop(videos[v], joints, folder, f'video{v}') for v in (a, b))
-                _, pca = first.plot_jcvpca(second, n)
-                _, _, crp = first.plot_jsvcrp(second)
-            plt.close('all')
-            result = metrics.compare(*({'fs': 24, 'angles': videos[v]} for v in (a, b)), joints, n)
-            area = desktop_areas(videos[a], videos[b], joints)
-            expected = crp.iloc[0].to_numpy(dtype=float)
-            pca_error = np.abs(np.array(result['jcvpca']) - pca).max()
-            crp_error = np.abs(area - expected).max()
-            print(f'videos {a}-{b}, {len(joints)} joints: JcvPCA error {pca_error:.1e}, '
-                  f'JsvCRP error {crp_error:.2f} (values {expected.min():.0f} to {expected.max():.0f})')
-            assert pca_error < 1e-6 and crp_error < 1
+for case in json.loads((ROOT / 'tests' / 'desktop_results.json').read_text()):
+    a, b = (videos[v] for v in case['videos'])
+    result = metrics.compare({'fs': 24, 'angles': a}, {'fs': 24, 'angles': b}, case['joints'], case['dof'])
+    details = result['details'].values()
+    pca_error = np.abs(np.subtract(result['jcvpca'], case['jcvpca'])).max()
+    crp_error = np.abs(desktop_areas(a, b, case['joints']) - case['jsvcrp']).max()
+    print(f"videos {case['videos']}, {len(case['joints'])} joints: "
+          f'JcvPCA error {pca_error:.1e}, JsvCRP error {crp_error:.2f}')
+    assert pca_error < 1e-6 and crp_error < 1
+    assert np.allclose([d['variance'] for d in details], case['variance'], atol=1e-6)
+    assert np.allclose(np.abs([d['components'] for d in details]), case['loadings'], atol=1e-5)
+    assert np.allclose([d['correlation'] for d in details], case['correlation'], atol=1e-6)
 
 # Crossing curves add up, and only the shortest angle counts, whatever the number of turns.
 percent = np.linspace(0, 100, 1001)
@@ -87,6 +63,12 @@ assert np.isclose(metrics.jsvcrp(percent, zero, percent - 50), 2500)
 assert np.isclose(metrics.jsvcrp(percent, zero, zero + 360), 0)
 assert np.isclose(metrics.jsvcrp(percent, zero - 170, zero + 170), 2000)
 assert np.isclose(metrics.jsvcrp(percent, zero, zero + 180), 18000)  # the largest possible value
+
+
+# Average phase of an oscillation around 180 degrees: 180, not 0.
+around = metrics.wrap(180 + 10 * np.sin(np.linspace(0, 20 * np.pi, 1000)))
+crp = metrics.describe(np.random.default_rng(0).normal(size=(50, 2)), {(0, 1): around})['crp'][0]
+assert abs(abs(crp['mean']) - 180) < 0.1 and 6 < crp['sd'] < 8
 
 
 def movement(fs, lag):

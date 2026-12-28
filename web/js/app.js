@@ -1,6 +1,6 @@
 import { extractPose } from './pose.js';
 import { loadPython, computeAngles, compare } from './python.js';
-import { drawAngles, drawContributions, drawPhases } from './plots.js';
+import { drawAngles, drawContributions, drawPhases, drawAngleAngle, drawCrp } from './plots.js';
 import { openCamera } from './record.js';
 import { buildZip, download } from './export.js';
 
@@ -29,6 +29,7 @@ const slots = ['reference', 'comparison'].map(id => {
     from: find('from'), to: find('to'), selection: find('selection') };
 });
 let results = null, busy = false;
+let figures = []; // of the current results: { name, canvas, draw }
 
 function say(element, text, isError = false) {
   element.textContent = text;
@@ -48,7 +49,8 @@ function drawFrame(view, image, landmarks) {
   const scale = Math.min(1, PREVIEW_HEIGHT / image.height);
   view.width = Math.round(image.width * scale);
   view.height = Math.round(image.height * scale);
-  const ctx = view.getContext('2d');
+  // Read back for every frame: keep it in memory, not on the GPU, which can also lose its content.
+  const ctx = view.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0, view.width, view.height);
   if (!landmarks) return;
   const xy = i => [landmarks[i].x * view.width, landmarks[i].y * view.height];
@@ -123,6 +125,7 @@ function detectStart(slot) {
     slot.data.range = [Math.max(0, Math.min(found, last - minLength(slot))), last];
   }
   showSelection(slot);
+  showPreview(slot, result.time[slot.data.range[0]]);
 }
 
 const minLength = slot => Math.min(slot.data.result.time.length - 1, Math.ceil(MIN_SECONDS * slot.data.result.fs));
@@ -223,7 +226,7 @@ function updateSettings() {
 // ---- Results ----
 
 function fillTable(table, header, rows) {
-  table.replaceChildren();
+  while (table.rows.length) table.deleteRow(0); // keeps the caption
   [header, ...rows].forEach((cells, r) => {
     const row = table.insertRow();
     cells.forEach((text, i) => {
@@ -249,8 +252,17 @@ function summarize({ joints, jcvpca, jsvcrp }) {
 function drawResults() {
   if (!results) return;
   drawContributions($('contributions'), results.joints, results.jcvpca);
-  results.jsvcrp.forEach((r, i) =>
-    drawPhases($('phases').querySelectorAll('canvas')[i], results.percent, r.reference, r.comparison));
+  figures.forEach(figure => figure.draw());
+}
+
+function addFigure(section, caption, name, draw) {
+  const figure = document.createElement('figure'), canvas = document.createElement('canvas');
+  canvas.className = 'plot';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', caption);
+  figure.append(Object.assign(document.createElement('figcaption'), { textContent: caption }), canvas);
+  $(section).append(figure);
+  figures.push({ name, canvas, draw: () => draw(canvas) });
 }
 
 function showResults() {
@@ -259,16 +271,32 @@ function showResults() {
     Object.assign(document.createElement('li'), { textContent: text })));
   fillTable($('jcvpca'), ['', ...joints],
     jcvpca.map((row, i) => [`Component ${i + 1}`, ...row.map(v => (v > 0 ? '+' : '') + v.toFixed(2))]));
-  $('phases').replaceChildren(...jsvcrp.map(r => {
-    const figure = document.createElement('figure'), caption = document.createElement('figcaption');
-    const canvas = document.createElement('canvas');
-    canvas.className = 'plot';
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `Relative phase of ${r.joints.join(' and ')} in both videos`);
-    caption.textContent = `${r.joints.join(' – ')}: ${Math.round(r.area)}`;
-    figure.append(caption, canvas);
-    return figure;
-  }));
+  figures = [];
+  for (const id of ['phases', 'angle-angle', 'crp', 'pca', 'correlation']) $(id).replaceChildren();
+  const { percent, details, angles } = results;
+  const degrees = ({ mean, sd }) => `${Math.round(mean)}° ± ${Math.round(sd)}°`;
+  jsvcrp.forEach((r, k) => {
+    const pair = r.joints.join(' – '), file = r.joints.join('_');
+    addFigure('phases', `${pair}: ${Math.round(r.area)}`, `synchronization_${file}`,
+      canvas => drawPhases(canvas, percent, r.reference, r.comparison));
+    addFigure('angle-angle', pair, `angle-angle_${file}`,
+      canvas => drawAngleAngle(canvas, r.joints, angles.reference, angles.comparison));
+    const [first, second] = [details.reference.crp[k], details.comparison.crp[k]];
+    addFigure('crp', `${pair}: ${degrees(first)} (reference), ${degrees(second)} (comparison)`, `crp_${file}`,
+      canvas => drawCrp(canvas, percent, first.curve, second.curve));
+  });
+  for (const { id } of slots) {
+    const { components, variance, correlation } = details[id], title = id[0].toUpperCase() + id.slice(1);
+    const shown = components.slice(0, 3);
+    addFigure('pca', `${title}: ${shown.map((_, i) => `component ${i + 1} ${Math.round(variance[i] * 100)}%`).join(', ')}`,
+      `pca_${id}`, canvas => drawContributions(canvas, joints, shown));
+    const box = document.createElement('div'), table = document.createElement('table');
+    box.className = 'scroll';
+    table.append(Object.assign(document.createElement('caption'), { textContent: title }));
+    fillTable(table, ['', ...joints], correlation.map((row, i) => [joints[i], ...row.map(v => v.toFixed(2))]));
+    box.append(table);
+    $('correlation').append(box);
+  }
   $('results').hidden = false;
   drawResults();
 }
@@ -286,7 +314,7 @@ async function runComparison() {
     }));
     const output = await compare(reference, comparison, joints, n);
     setBusy(false);
-    results = { joints, ...output };
+    results = { joints, ...output, angles: { reference: reference.angles, comparison: comparison.angles } };
     showResults();
   } catch (error) {
     console.error(error);
@@ -303,14 +331,11 @@ async function saveResults() {
   button.disabled = true;
   say($('save-message'), '');
   try {
-    const figures = { 'joint_contribution.png': $('contributions') };
-    for (const s of slots) figures[`${s.id}_angles.png`] = s.plot;
-    results.jsvcrp.forEach((r, i) => {
-      const name = r.joints.join('_').replaceAll(' ', '-').toLowerCase();
-      figures[`relative_phase_${name}.png`] = $('phases').querySelectorAll('canvas')[i];
-    });
+    const images = { 'joint_contribution.png': $('contributions') };
+    for (const s of slots) images[`${s.id}_angles.png`] = s.plot;
+    for (const { name, canvas } of figures) images[`${name.replaceAll(' ', '-').toLowerCase()}.png`] = canvas;
     const videos = Object.fromEntries(slots.map(s => [s.id, s.data]));
-    download(await buildZip(videos, results, figures), 'coordimotion_results.zip');
+    download(await buildZip(videos, results, images), 'coordimotion_results.zip');
   } catch (error) {
     console.error(error);
     say($('save-message'), 'The download could not be created. Check your internet connection and try again.', true);
@@ -342,6 +367,7 @@ $('joints').addEventListener('change', () => {
 $('dof').addEventListener('change', updateSettings);
 $('compare').addEventListener('click', runComparison);
 $('save').addEventListener('click', saveResults);
+$('more').addEventListener('toggle', drawResults); // canvases get their size when the section opens
 addEventListener('resize', () => {
   slots.filter(s => s.data).forEach(showSelection);
   drawResults();
