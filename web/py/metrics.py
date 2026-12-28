@@ -2,8 +2,8 @@
 
 NumPy version of the calculations of the former desktop app, checked against its results in
 tests/test_metrics.py. JsvCRP differs on purpose:
-- it is the area under the shortest angular difference (0 to 180 degrees) between the two
-  relative phases, so full turns do not count and no unwrapping is needed (only plots are unwrapped);
+- the relative phases are unwrapped with full turns of 360 degrees, and the comparison is shifted by
+  the whole number of turns that gives the smallest area, because the starting turn is arbitrary;
 - parts where the relative phases cross do not cancel out;
 - the velocity filter uses the video's real frame rate instead of assuming 120 frames/s.
 """
@@ -71,9 +71,21 @@ def relative_phases(position, velocity):
     return percent, {(i, j): wrap(phase[:, i] - phase[:, j]) for i, j in pairs}
 
 
+def continuous(percent, reference, comparison):
+    """Two relative phases without jumps, the comparison shifted by whole turns to be closest to the reference."""
+    reference, comparison = (np.unwrap(phase, period=360) for phase in (reference, comparison))
+    turns = np.floor(np.median(comparison - reference) / 360)  # the best shift is this one or the next
+    shifted = [comparison - 360 * k for k in (turns, turns + 1)]
+    return reference, min(shifted, key=lambda curve: area_between(percent, reference, curve))
+
+
+def area_between(percent, first, second):
+    return float(np.trapezoid(np.abs(second - first), percent))
+
+
 def jsvcrp(percent, reference, comparison):
-    """Area under the shortest angle between two relative phases (degrees x % of movement)."""
-    return float(np.trapezoid(np.abs(wrap(comparison - reference)), percent))
+    """Area between two continuous relative phases (degrees x % of movement)."""
+    return area_between(percent, *continuous(percent, reference, comparison))
 
 
 def describe(position, phases):
@@ -101,15 +113,11 @@ def compare(reference, comparison, joints, n):
     _, crp_b = relative_phases(*b)
     pairs = []
     for i, j in crp_a:
-        # For plotting: two continuous curves, the comparison shifted by whole turns to be close to the
-        # reference overall, and the shortest angle between them, whose area is the JsvCRP value.
-        first, second = (np.unwrap(crp[i, j], period=360) for crp in (crp_a, crp_b))
-        second -= 360 * np.round(np.median(second - first) / 360)
+        first, second = continuous(percent, crp_a[i, j], crp_b[i, j])
         pairs.append({'joints': [joints[i], joints[j]],
-                      'area': jsvcrp(percent, crp_a[i, j], crp_b[i, j]),
+                      'area': area_between(percent, first, second),
                       'reference': first.round(2).tolist(),
-                      'comparison': second.round(2).tolist(),
-                      'difference': np.abs(wrap(crp_b[i, j] - crp_a[i, j])).round(2).tolist()})
+                      'comparison': second.round(2).tolist()})
     return {
         'jcvpca': jcvpca(a[0], b[0], n).tolist(),
         'percent': percent.round(1).tolist(),

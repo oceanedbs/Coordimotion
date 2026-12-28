@@ -60,7 +60,7 @@ export async function buildZip(videos, results, figures) {
     task_degrees_of_freedom: results.jcvpca.length,
     angles: 'MediaPipe world landmarks, 5th-order zero-phase low-pass filter at 3 Hz',
     velocities: '5th-order zero-phase low-pass filter at 10 Hz',
-    jsvcrp: 'area under the shortest angle (0-180 degrees) between relative phases, degrees x % of movement',
+    jsvcrp: 'area between the continuous (unwrapped) relative phases, degrees x % of movement',
     libraries: JSON.parse(document.querySelector('script[type=importmap]').textContent).imports,
   };
   for (const [id, data] of Object.entries(videos)) {

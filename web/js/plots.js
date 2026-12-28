@@ -14,7 +14,7 @@ function start(canvas, { x: [x0, x1], y: [y0, y1], top = 12, below = 0 }) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, w, h);
   ctx.font = '12px system-ui, sans-serif';
-  const left = 46, right = w - 20, bottom = h - 34 - below; // `below`: space kept for a second panel
+  const left = 46, right = w - 20, bottom = h - 34 - below; // `below`: space kept for text under the axis
   return {
     ctx, left, right, top, bottom, width: w, height: h,
     X: v => left + (v - x0) / (x1 - x0) * (right - left),
@@ -161,28 +161,23 @@ export function drawCrp(canvas, percent, reference, comparison) {
   videoLegend(plot);
 }
 
-// JsvCRP of one joint pair: the two continuous relative phases, and below, the shortest angle between them.
-export function drawPhases(canvas, percent, reference, comparison, difference) {
+// JsvCRP: the two continuous relative phases of one joint pair, the area between them and its value.
+export function drawPhases(canvas, percent, reference, comparison, area) {
   const [low, high] = extent([...reference, ...comparison]);
-  const plot = start(canvas, { x: [0, 100], y: [low - 10, high + 10], top: 26, below: 120 });
-  const { ctx, X, left, height } = plot;
+  const plot = start(canvas, { x: [0, 100], y: [low - 10, high + 10], top: 26, below: 30 });
+  const { ctx, X, Y, left, right, height } = plot;
   yAxis(plot, ticksBetween(low - 10, high + 10, 5), v => `${v}°`);
+  xAxis({ ...plot, height: height - 30 }, [0, 25, 50, 75, 100], v => `${v}%`, 'Movement');
+  ctx.fillStyle = 'rgba(204, 121, 167, .5)';
+  ctx.beginPath();
+  reference.forEach((v, i) => ctx.lineTo(X(percent[i]), Y(v)));
+  for (let i = comparison.length - 1; i >= 0; i--) ctx.lineTo(X(percent[i]), Y(comparison[i]));
+  ctx.fill('evenodd');
   line(plot, percent, reference, REFERENCE);
   line(plot, percent, comparison, COMPARISON);
   videoLegend(plot);
-
-  const top = plot.bottom + 34, bottom = height - 34;
-  const panel = { ...plot, top, bottom, Y: v => bottom - v / 180 * (bottom - top) };
-  ctx.fillStyle = TEXT;
-  ctx.textAlign = 'left';
-  ctx.fillText('Difference (shortest angle)', left, top - 8);
-  yAxis(panel, [0, 90, 180], v => `${v}°`);
-  xAxis(panel, [0, 25, 50, 75, 100], v => `${v}%`, 'Movement');
-  ctx.fillStyle = 'rgba(120, 130, 136, .35)';
-  ctx.beginPath();
-  ctx.moveTo(X(percent[0]), bottom);
-  difference.forEach((v, i) => ctx.lineTo(X(percent[i]), panel.Y(v)));
-  ctx.lineTo(X(percent.at(-1)), bottom);
-  ctx.fill();
-  line(panel, percent, difference, TEXT);
+  ctx.fillStyle = '#1c2529';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`Area (JsvCRP) = ${Math.round(area)} ° × %`, (left + right) / 2, height - 8);
 }

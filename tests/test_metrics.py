@@ -56,13 +56,15 @@ for case in json.loads((ROOT / 'tests' / 'desktop_results.json').read_text()):
     assert np.allclose(np.abs([d['components'] for d in details]), case['loadings'], atol=1e-5)
     assert np.allclose([d['correlation'] for d in details], case['correlation'], atol=1e-6)
 
-# Crossing curves add up, and only the shortest angle counts, whatever the number of turns.
+# Crossing curves add up, and a constant shift of whole turns does not count.
 percent = np.linspace(0, 100, 1001)
 zero = np.zeros(1001)
 assert np.isclose(metrics.jsvcrp(percent, zero, percent - 50), 2500)
 assert np.isclose(metrics.jsvcrp(percent, zero, zero + 360), 0)
 assert np.isclose(metrics.jsvcrp(percent, zero - 170, zero + 170), 2000)
-assert np.isclose(metrics.jsvcrp(percent, zero, zero + 180), 18000)  # the largest possible value
+assert np.isclose(metrics.jsvcrp(percent, zero, zero + 180), 18000)  # always opposite
+# Turns made during the movement count: from 0 to 720 degrees, at best 360 degrees away at both ends.
+assert np.isclose(metrics.jsvcrp(percent, zero, metrics.wrap(percent * 7.2)), 18000)
 
 
 # Average phase of an oscillation around 180 degrees: 180, not 0.
@@ -89,12 +91,10 @@ print(f'same movement at 30 and 120 frames/s: {area(movement(30, 0.1), movement(
 assert area(movement(30, 0.1), movement(120, 0.1)) < 0.1 * small
 assert small < large
 
-# The plotted curves have no jumps, and the plotted difference has exactly the reported area.
+# The plotted curves have no jumps and enclose exactly the reported area.
 result = metrics.compare(*({'fs': 30, 'angles': videos[v]} for v in (1, 2)), JOINTS, 2)
 for r in result['jsvcrp']:
     assert all(np.abs(np.diff(r[curve])).max() <= 180.02 for curve in ('reference', 'comparison'))
-    gap = np.subtract(r['comparison'], r['reference'])
-    assert np.allclose(np.abs(metrics.wrap(gap)), r['difference'], atol=0.05)  # same angles, whole turns apart
-    assert abs(np.median(gap)) <= 180.02
-    assert abs(np.trapezoid(r['difference'], result['percent']) - r['area']) < 5 and r['area'] <= 18000
+    between = np.trapezoid(np.abs(np.subtract(r['comparison'], r['reference'])), result['percent'])
+    assert abs(between - r['area']) < 5
 print('ok')

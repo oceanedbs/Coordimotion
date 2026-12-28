@@ -291,11 +291,11 @@ function drawResults() {
   figures.forEach(figure => figure.draw());
 }
 
-function addFigure(section, caption, name, draw) {
+function addFigure(section, caption, name, draw, description = caption) {
   const figure = document.createElement('figure'), canvas = document.createElement('canvas');
   canvas.className = 'plot';
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', caption);
+  canvas.setAttribute('aria-label', description);
   figure.append(Object.assign(document.createElement('figcaption'), { textContent: caption }), canvas);
   $(section).append(figure);
   figures.push({ name, canvas, draw: () => draw(canvas) });
@@ -313,8 +313,8 @@ function showResults() {
   const degrees = ({ mean, sd }) => `${Math.round(mean)}° ± ${Math.round(sd)}°`;
   jsvcrp.forEach((r, k) => {
     const pair = r.joints.join(' – '), file = r.joints.join('_');
-    addFigure('phases', `${pair}: ${Math.round(r.area)}`, `synchronization_${file}`,
-      canvas => drawPhases(canvas, percent, r.reference, r.comparison, r.difference));
+    addFigure('phases', pair, `synchronization_${file}`,
+      canvas => drawPhases(canvas, percent, r.reference, r.comparison, r.area), `${pair}, JsvCRP ${Math.round(r.area)}`);
     addFigure('angle-angle', pair, `angle-angle_${file}`,
       canvas => drawAngleAngle(canvas, r.joints, angles.reference, angles.comparison));
     const [first, second] = [details.reference.crp[k], details.comparison.crp[k]];

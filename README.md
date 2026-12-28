@@ -32,7 +32,7 @@ The ZIP file contains the results, joint angles, body landmarks, relative phases
 1. [MediaPipe Pose](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) detects 33 body landmarks in each frame.
 2. Joint angles are computed from the 3D world landmarks and smoothed with a 3 Hz low-pass filter.
 3. JcvPCA applies PCA to the reference, projects the comparison onto it, and measures how much the weight of each joint changes.
-4. JsvCRP is the area under the shortest angle between the relative phases of the two movements. It goes from 0 (same synchronization) to 18000 (always opposite).
+4. JsvCRP is the area between the continuous (unwrapped) relative phases of the two movements, in degrees × % of movement. It is 0 for the same synchronization and has no upper limit: a full turn made by only one of the curves counts.
 
 ### Limits
 
