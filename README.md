@@ -4,6 +4,8 @@ CoordiMotion compares joint coordination between two videos of a movement. It ru
 
 **Open the app: https://oceanedbs.github.io/Coordimotion/**
 
+You can also clone this repository and [run it on your computer](#run-it-on-your-computer).
+
 ![CoordiMotion comparing two example videos](docs/screenshot.png)
 
 ## How to use it
@@ -39,7 +41,7 @@ The ZIP file contains the results, joint angles, body landmarks, relative phases
 
 ## Run it on your computer
 
-There is nothing to install or build, only a local web server:
+You need [Git](https://git-scm.com) and [Python 3](https://www.python.org). There is nothing else to install or build. Clone the repository and start a local web server:
 
 ```bash
 git clone https://github.com/oceanedbs/Coordimotion.git
@@ -47,7 +49,12 @@ cd Coordimotion
 python3 -m http.server 8000 --directory web
 ```
 
-Then open http://localhost:8000. An internet connection is needed to download the libraries.
+Then open http://localhost:8000 in your browser. Press `Ctrl+C` in the terminal to stop the server.
+
+- If port 8000 is already in use, choose another number, for example 8001, in both the command and the address.
+- On Windows, use `python` instead of `python3` if the command is not found.
+- Opening `web/index.html` directly does not work: the app needs the web server.
+- An internet connection is still needed to download the libraries and the pose model. Your videos stay on your computer.
 
 ## Project structure
 

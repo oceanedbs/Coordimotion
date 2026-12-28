@@ -3,7 +3,7 @@
 NumPy version of the calculations of the former desktop app, checked against its results in
 tests/test_metrics.py. JsvCRP differs on purpose:
 - it is the area under the shortest angular difference (0 to 180 degrees) between the two
-  relative phases, so full turns do not count and no unwrapping is needed;
+  relative phases, so full turns do not count and no unwrapping is needed (only plots are unwrapped);
 - parts where the relative phases cross do not cancel out;
 - the velocity filter uses the video's real frame rate instead of assuming 120 frames/s.
 """
@@ -101,13 +101,15 @@ def compare(reference, comparison, joints, n):
     _, crp_b = relative_phases(*b)
     pairs = []
     for i, j in crp_a:
-        # For plotting: a continuous reference, and the comparison at its shortest distance from it,
-        # so the area between the two curves is the JsvCRP value.
-        line = np.unwrap(crp_a[i, j], period=360)
+        # For plotting: two continuous curves, the comparison shifted by whole turns to be close to the
+        # reference overall, and the shortest angle between them, whose area is the JsvCRP value.
+        first, second = (np.unwrap(crp[i, j], period=360) for crp in (crp_a, crp_b))
+        second -= 360 * np.round(np.median(second - first) / 360)
         pairs.append({'joints': [joints[i], joints[j]],
                       'area': jsvcrp(percent, crp_a[i, j], crp_b[i, j]),
-                      'reference': line.round(2).tolist(),
-                      'comparison': (line + wrap(crp_b[i, j] - crp_a[i, j])).round(2).tolist()})
+                      'reference': first.round(2).tolist(),
+                      'comparison': second.round(2).tolist(),
+                      'difference': np.abs(wrap(crp_b[i, j] - crp_a[i, j])).round(2).tolist()})
     return {
         'jcvpca': jcvpca(a[0], b[0], n).tolist(),
         'percent': percent.round(1).tolist(),

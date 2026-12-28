@@ -18,8 +18,8 @@ progress { width: 100%; }
 .slot { min-width: 0; margin-bottom: 1.5rem; display: grid; grid-row: span 3; grid-template-rows: subgrid; }
 .slot > * { min-width: 0; }
 #summary {
-  margin: 1rem 0; padding: .8rem 1rem .8rem 2rem; border: 1px solid #a4161a; border-left-width: 6px;
-  border-radius: 6px; background: #fdecec; color: #a4161a; font-size: 1.1rem; font-weight: 600;
+  margin: 1rem 0; padding: .8rem 1rem .8rem 2rem; border: 1px solid #166ea4; border-left-width: 6px;
+  border-radius: 6px; background: #fdecec; color: #166ea4; font-size: 1.1rem; font-weight: 600;
 }
 .button input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .button:has(input:disabled), button:disabled { opacity: .5; cursor: default; }
@@ -30,6 +30,7 @@ progress { width: 100%; }
 .example:hover:enabled { box-shadow: 0 0 0 3px var(--accent); }
 .view, .live { display: block; max-width: 100%; max-height: 50vh; margin: 1rem 0; }
 .plot { display: block; width: 100%; height: 280px; }
+#phases .plot { height: 400px; }
 .secondary { background: #e6edf0; color: #1c2529; }
 .range { display: flex; align-items: center; gap: .6rem; }
 .range input { flex: 1; min-width: 0; accent-color: var(--accent); }

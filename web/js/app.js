@@ -314,7 +314,7 @@ function showResults() {
   jsvcrp.forEach((r, k) => {
     const pair = r.joints.join(' – '), file = r.joints.join('_');
     addFigure('phases', `${pair}: ${Math.round(r.area)}`, `synchronization_${file}`,
-      canvas => drawPhases(canvas, percent, r.reference, r.comparison));
+      canvas => drawPhases(canvas, percent, r.reference, r.comparison, r.difference));
     addFigure('angle-angle', pair, `angle-angle_${file}`,
       canvas => drawAngleAngle(canvas, r.joints, angles.reference, angles.comparison));
     const [first, second] = [details.reference.crp[k], details.comparison.crp[k]];

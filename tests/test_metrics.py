@@ -89,9 +89,12 @@ print(f'same movement at 30 and 120 frames/s: {area(movement(30, 0.1), movement(
 assert area(movement(30, 0.1), movement(120, 0.1)) < 0.1 * small
 assert small < large
 
-# The plotted curves enclose exactly the reported area.
+# The plotted curves have no jumps, and the plotted difference has exactly the reported area.
 result = metrics.compare(*({'fs': 30, 'angles': videos[v]} for v in (1, 2)), JOINTS, 2)
 for r in result['jsvcrp']:
-    between = np.trapezoid(np.abs(np.subtract(r['comparison'], r['reference'])), result['percent'])
-    assert abs(between - r['area']) < 5 and r['area'] <= 18000
+    assert all(np.abs(np.diff(r[curve])).max() <= 180.02 for curve in ('reference', 'comparison'))
+    gap = np.subtract(r['comparison'], r['reference'])
+    assert np.allclose(np.abs(metrics.wrap(gap)), r['difference'], atol=0.05)  # same angles, whole turns apart
+    assert abs(np.median(gap)) <= 180.02
+    assert abs(np.trapezoid(r['difference'], result['percent']) - r['area']) < 5 and r['area'] <= 18000
 print('ok')
